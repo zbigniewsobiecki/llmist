@@ -23,6 +23,8 @@
 
 ## Installation
 
+Node.js 22 or later is required.
+
 ```bash
 npm install llmist
 ```
