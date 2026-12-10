@@ -42,12 +42,20 @@ export async function executeSpeech(
   options: SpeechCommandOptions,
   env: CLIEnvironment,
 ): Promise<void> {
+  const speed = options.speed === undefined ? undefined : Number(options.speed);
+  if (
+    options.speed !== undefined &&
+    (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(options.speed.trim()) ||
+      !Number.isFinite(speed))
+  ) {
+    throw new Error("--speed must be a finite decimal number (for example, --speed 1.5).");
+  }
+
   const text = await resolvePrompt(textArg, env);
   const client = env.createClient();
 
   const model = options.model;
   const voice = options.voice ?? DEFAULT_VOICE;
-  const speed = options.speed ? Number.parseFloat(options.speed) : undefined;
 
   const stderrTTY = (env.stderr as NodeJS.WriteStream).isTTY === true;
 

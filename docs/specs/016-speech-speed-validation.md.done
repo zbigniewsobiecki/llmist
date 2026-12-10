@@ -1,0 +1,120 @@
+---
+id: 016
+slug: speech-speed-validation
+level: spec-light
+title: Validate the complete speech speed value
+created: 2026-12-10
+status: done
+locked_at: fdb43a76ef9f40ad1355f6e41aac744cf24672f4
+---
+
+# 016: Validate the complete speech speed value (light)
+
+## Why
+
+WAT-1306 reports that speech accepts `1.5junk`, `Infinity` and `fast` and
+forwards a parsed prefix or non-finite value to the provider. The bound manager
+authorizes one combined light implementation PR for project `llmist`, author
+`llmist-implement`, repository `zbigniewsobiecki/llmist`, targeting `dev`.
+
+## What
+
+- Validate `--speed` in `packages/cli/src/speech-command.ts` before provider
+  execution; reject malformed/non-finite values with an actionable option error.
+- Preserve valid decimal values and omission (`undefined`, leaving the provider
+  default intact). Accept signed decimals, fractional/trailing decimal points,
+  decimal exponent notation and surrounding whitespace as `parseFloat` does.
+  Reject empty/whitespace-only values and non-decimal forms such as hexadecimal.
+- Use the existing offline fixture in `speech-command.test.ts` for direct and
+  registered command coverage, including proof invalid input makes no provider call.
+- Research skipped: this is an established command validation boundary with no
+  new dependency. Keep the shared numeric parser's broader syntax unchanged.
+
+## Out of scope
+
+- Provider-specific speed ranges, adapters, SDK types, config schema changes,
+  other numeric options, unrelated cleanup, performance claims and dependencies.
+- Live providers, releases/deployment; independent review, CI and merge are
+  manager-owned gates.
+
+## Acceptance Criteria
+
+1. Supplied malformed or non-finite speeds, including `1.5junk`, `Infinity`
+   and `fast`, fail before a provider call with an error naming `--speed`, the
+   finite decimal requirement and an example that helps the user correct it.
+2. Valid decimal speeds reach the provider numerically unchanged; omission
+   preserves the existing default. Registered commands emit audio on success
+   and report invalid speeds on stderr with exit code 1, including quiet mode.
+3. Focused offline tests and build, typecheck, lint, unit, coverage and mocked
+   E2E pass; fresh-context local review and the done-gate pass before delivery.
+
+## Execution (TDD task list)
+
+### 1. Guard the speech speed boundary
+
+**Tests first** (`packages/cli/src/speech-command.test.ts`): table-test direct
+rejection of the three attributed inputs, empty/whitespace-only values, signed
+infinity, NaN, overflow, malformed exponents and non-decimal syntax. Expected
+red: execution resolves instead of rejecting. Exercise registered commands with
+the attributed inputs in quiet and normal modes; require the actionable error,
+exit 1, no provider call and no audio. Expected red: provider called and audio
+emitted with no error. Retain all existing assertions; add valid signed/decimal/
+exponent/whitespace cases and registered valid, omitted and config-default cases.
+
+**Implementation** (`packages/cli/src/speech-command.ts`): validate the entire
+trimmed string against decimal syntax and require `Number.isFinite` on its
+numeric conversion. Throw a labeled error with an example before resolving
+input/creating the client. Keep `SpeechCommandOptions.speed` as a string and
+leave provider range policy unchanged.
+
+### 2. Verify and complete
+
+Add one changelog fragment. Stage all intended files, run the six target checks
+sequentially, review the entire locked-base delta, run the done-gate and complete
+this spec. The authored spec and lock ride in the first code commit with normal
+hooks and Conventional Commits.
+
+## Manual Verification
+
+n/a — all acceptance criteria have automated checks.
+
+## Documentation Impact
+
+| File | Change |
+|---|---|
+| `changelog.d/wat-1306-speech-speed-validation.md` | Describe the actionable speed validation error. |
+
+No guide or CLAUDE.md update: flags, provider ranges and valid usage stay the same.
+
+## Verification
+
+Run the speech-command suite, followed sequentially by `npm run build`,
+`npm run typecheck`, `npm run lint`, `npm test`, `npm run test:coverage` and
+`npm run test:e2e`. Only offline mocked results are used. Record red/green,
+source-readiness results and review conclusions below.
+
+## Delivery Verification
+
+The writer checks the exact committed candidate in a disposable checkout before
+trusted-hook delivery. The manager owns independent review and required
+`lint-and-test`, `validate-commits` and `e2e-tests` at the reviewed head, and merge.
+Completion here records local source readiness only.
+
+## Progress
+
+- [x] AC #1: 13 direct invalid cases reject; the three attributed inputs report
+  actionable errors and exit 1 in quiet/normal modes with no provider call/audio.
+- [x] AC #2: 50 focused tests pass, covering decimal spellings, omitted speed,
+  config defaults/overrides and successful audio; every original assertion stays.
+- [x] AC #3: build/typecheck/lint pass (existing lint warnings); unit/coverage
+  each pass 7,212 tests; mocked E2E passes 99 with 4 existing skips. Fresh-context
+  review of the entire locked-base delta and the spec done-gate both pass.
+
+Before implementation, 19 cases fail as expected: invalid speeds resolve and
+registered commands emit successful summaries/audio rather than errors. Source
+parsing forwards `1.5junk` as `1.5`, `Infinity` as infinity and `fast` as `NaN`.
+Protected Node 24.22.1/npm 10.9.2 pass `npm ci --engine-strict`; Lefthook 1.13.6
+installs directly, validates and has all three executable required hooks.
+All 803 tracked verification inputs except this spec lifecycle file match their
+pre-check hashes, covering code/imports, tests/helpers/fixtures, configs and lockfile.
+Manifest SHA-256: `a8721e24532a8f2844ed5c939ebf43d58b1ee76bfc9b85ad8d231bb5c4ac61e6`.
