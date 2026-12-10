@@ -1,6 +1,32 @@
+import { Command } from "commander";
 import { describe, expect, it } from "vitest";
 import type { CustomCommandConfig } from "./config-types.js";
-import { configToAgentOptions, configToCompleteOptions } from "./option-helpers.js";
+import {
+  addAgentOptions,
+  configToAgentOptions,
+  configToCompleteOptions,
+} from "./option-helpers.js";
+
+describe("addAgentOptions numeric validation", () => {
+  it("rejects an overflowing budget", () => {
+    const command = addAgentOptions(new Command("agent"));
+    command.exitOverride().configureOutput({ writeErr: () => {} });
+
+    expect(() => command.parse(["--budget", "1e9999"], { from: "user" })).toThrow(
+      expect.objectContaining({
+        code: "commander.invalidArgument",
+        message: expect.stringContaining("Budget must be a finite number."),
+      }),
+    );
+  });
+
+  it("accepts a finite fractional budget", () => {
+    const command = addAgentOptions(new Command("agent"));
+    command.parse(["--budget", "0.25"], { from: "user" });
+
+    expect(command.opts().budget).toBe(0.25);
+  });
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // configToCompleteOptions
