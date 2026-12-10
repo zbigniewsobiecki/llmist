@@ -20,6 +20,7 @@ import { writeFileSync } from "node:fs";
  */
 class MockWritableStream extends Writable {
   public output = "";
+  public chunks: Buffer[] = [];
   isTTY: boolean;
 
   constructor(isTTY = false) {
@@ -28,12 +29,14 @@ class MockWritableStream extends Writable {
   }
 
   _write(chunk: Buffer | string, _encoding: string, callback: () => void): void {
+    this.chunks.push(Buffer.from(chunk));
     this.output += chunk.toString();
     callback();
   }
 
   clear(): void {
     this.output = "";
+    this.chunks = [];
   }
 }
 
@@ -104,6 +107,23 @@ describe("speech-command", () => {
   });
 
   describe("executeSpeech", () => {
+    it.each([
+      undefined,
+      "empty-audio.mp3",
+    ])("should reject empty audio before output to %s", async (output) => {
+      const mockClient = createMockClient({
+        ...createMockAudioResult({}),
+        audio: new ArrayBuffer(0),
+      });
+      const env = createMockEnv(mockClient);
+
+      await expect(executeSpeech("fixture", { model: "tts-1", output }, env)).rejects.toThrow(
+        /speech generation.*empty audio/i,
+      );
+      expect(writeFileSync).not.toHaveBeenCalled();
+      expect(env.stdout.output).toBe("");
+    });
+
     it.each([
       "1.5junk",
       "Infinity",
@@ -443,6 +463,76 @@ describe("speech-command", () => {
   });
 
   describe("registered speech command", () => {
+    it.each([
+      { output: undefined, quiet: false },
+      { output: "empty-audio.mp3", quiet: false },
+      { output: undefined, quiet: true },
+      { output: "empty-audio.mp3", quiet: true },
+    ])("should fail on empty audio with output=$output and quiet=$quiet", async ({
+      output,
+      quiet,
+    }) => {
+      const mockClient = createMockClient({
+        ...createMockAudioResult({ characterCount: 7 }),
+        audio: new ArrayBuffer(0),
+      });
+      const env = createMockEnv(mockClient, { stderrTTY: true });
+      const stdoutWrite = vi.spyOn(env.stdout, "write");
+      const program = new Command();
+      registerSpeechCommand(program, env);
+      const args = ["speech", "fixture"];
+      if (output) args.push("--output", output);
+      if (quiet) args.push("--quiet");
+
+      await program.parseAsync(args, { from: "user" });
+
+      expect(env.stderr.output).toMatch(/Error:.*speech generation.*provider.*empty audio/i);
+      expect(env.stderr.output).toMatch(/try again|different.*model/i);
+      expect(env.setExitCode).toHaveBeenCalledWith(1);
+      expect(writeFileSync).not.toHaveBeenCalled();
+      expect(stdoutWrite).not.toHaveBeenCalled();
+      expect(env.stdout.output).toBe("");
+      expect(env.stderr.output).not.toContain("Audio saved");
+      expect(env.stderr.output).not.toContain("7 characters");
+      expect(env.stderr.output).not.toContain("format:");
+    });
+
+    it.each([
+      { output: undefined, quiet: false },
+      { output: "speech-audio.mp3", quiet: false },
+      { output: undefined, quiet: true },
+      { output: "speech-audio.mp3", quiet: true },
+    ])("should preserve audio bytes with output=$output and quiet=$quiet", async ({
+      output,
+      quiet,
+    }) => {
+      const audio = new Uint8Array([0x00, 0x7f, 0x80, 0xff]).buffer;
+      const mockClient = createMockClient({ ...createMockAudioResult({}), audio });
+      const env = createMockEnv(mockClient, { stderrTTY: true });
+      const program = new Command();
+      registerSpeechCommand(program, env);
+      const args = ["speech", "fixture"];
+      if (output) args.push("--output", output);
+      if (quiet) args.push("--quiet");
+
+      await program.parseAsync(args, { from: "user" });
+
+      expect(env.setExitCode).not.toHaveBeenCalled();
+      if (output) {
+        expect(writeFileSync).toHaveBeenCalledWith(output, Buffer.from(audio));
+        expect(env.stdout.output).toBe("");
+        if (!quiet) expect(env.stderr.output).toContain(`Audio saved to ${output}`);
+      } else {
+        expect(Buffer.concat(env.stdout.chunks)).toEqual(Buffer.from(audio));
+        expect(writeFileSync).not.toHaveBeenCalled();
+      }
+      if (quiet) {
+        expect(env.stderr.output).toBe("");
+      } else {
+        expect(env.stderr.output).toContain("100 characters | format: mp3");
+      }
+    });
+
     it.each([
       { speed: "1.5junk", quiet: false },
       { speed: "Infinity", quiet: false },

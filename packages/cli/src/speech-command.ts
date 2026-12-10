@@ -73,6 +73,11 @@ export async function executeSpeech(
 
   // Get the audio data as a Buffer
   const audioBuffer = Buffer.from(result.audio);
+  if (audioBuffer.length === 0) {
+    throw new Error(
+      "Speech generation failed: provider returned empty audio. Try again or use a different speech model.",
+    );
+  }
 
   // Handle output
   if (options.output) {
