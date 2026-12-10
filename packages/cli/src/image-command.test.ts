@@ -1,7 +1,8 @@
 import { Writable } from "node:stream";
+import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CLIEnvironment } from "./environment.js";
-import { executeImage, type ImageCommandOptions } from "./image-command.js";
+import { executeImage, type ImageCommandOptions, registerImageCommand } from "./image-command.js";
 
 // Mock fs.writeFileSync
 vi.mock("node:fs", () => ({
@@ -80,6 +81,22 @@ describe("image-command", () => {
   });
 
   describe("executeImage", () => {
+    it.each([
+      undefined,
+      "test-image.png",
+    ])("should reject an empty image result with output %s", async (output) => {
+      const env = createMockEnv(
+        createMockClient({
+          images: [],
+          usage: { size: "1024x1024", quality: "standard" },
+        }),
+      );
+
+      await expect(executeImage("A sunset", { model: "dall-e-3", output }, env)).rejects.toThrow(
+        /provider returned no images/i,
+      );
+    });
+
     it("should output image URL when no output file specified", async () => {
       const mockClient = createMockClient({
         images: [{ url: "https://example.com/image.png" }],
@@ -276,6 +293,77 @@ describe("image-command", () => {
 
       // No status messages when not TTY
       expect(env.stderr.output).toBe("");
+    });
+  });
+
+  describe("registered image command", () => {
+    it.each([
+      { fileOutput: false, quiet: false },
+      { fileOutput: false, quiet: true },
+      { fileOutput: true, quiet: false },
+      { fileOutput: true, quiet: true },
+    ])("should report empty provider results with fileOutput=$fileOutput and quiet=$quiet", async ({
+      fileOutput,
+      quiet,
+    }) => {
+      const env = createMockEnv(
+        createMockClient({
+          images: [],
+          usage: { size: "1024x1024", quality: "standard" },
+        }),
+        { stderrTTY: true },
+      );
+      const program = new Command();
+      registerImageCommand(program, env);
+      const args = ["image", "A sunset"];
+      if (fileOutput) args.push("--output", "test-image.png");
+      if (quiet) args.push("--quiet");
+
+      await program.parseAsync(args, { from: "user" });
+
+      expect(env.stderr.output).toMatch(/Error:.*provider returned no images/i);
+      expect(env.setExitCode).toHaveBeenCalledWith(1);
+      expect(env.stdout.output).toBe("");
+      expect(writeFileSync).not.toHaveBeenCalled();
+      expect(env.stderr.output).not.toContain("Image saved");
+      expect(env.stderr.output).not.toContain("image(s)");
+    });
+
+    it("should preserve successful URL output", async () => {
+      const env = createMockEnv(
+        createMockClient({
+          images: [{ url: "https://example.com/image.png" }],
+          usage: { size: "1024x1024", quality: "standard" },
+        }),
+      );
+      const program = new Command();
+      registerImageCommand(program, env);
+
+      await program.parseAsync(["image", "A sunset"], { from: "user" });
+
+      expect(env.stdout.output).toBe("https://example.com/image.png\n");
+      expect(env.stderr.output).toBe("");
+      expect(env.setExitCode).not.toHaveBeenCalled();
+    });
+
+    it("should preserve successful image file writing", async () => {
+      const env = createMockEnv(
+        createMockClient({
+          images: [{ b64Json: "SGVsbG8gV29ybGQ=" }],
+          usage: { size: "1024x1024", quality: "standard" },
+        }),
+      );
+      const program = new Command();
+      registerImageCommand(program, env);
+
+      await program.parseAsync(["image", "A sunset", "--output", "test-image.png"], {
+        from: "user",
+      });
+
+      expect(writeFileSync).toHaveBeenCalledWith("test-image.png", Buffer.from("Hello World"));
+      expect(env.stdout.output).toBe("");
+      expect(env.stderr.output).toContain("Image saved to test-image.png");
+      expect(env.setExitCode).not.toHaveBeenCalled();
     });
   });
 });

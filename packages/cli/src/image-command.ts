@@ -58,6 +58,10 @@ export async function executeImage(
     responseFormat: options.output ? "b64_json" : "url",
   });
 
+  if (result.images.length === 0) {
+    throw new Error("Image generation failed: provider returned no images.");
+  }
+
   // Handle output
   if (options.output) {
     // Save to file
