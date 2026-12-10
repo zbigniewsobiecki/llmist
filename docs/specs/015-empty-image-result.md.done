@@ -1,0 +1,118 @@
+---
+id: 015
+slug: empty-image-result
+level: spec-light
+title: Report empty image generation results
+created: 2026-12-10
+status: done
+locked_at: 78cb9b9315e2d7f70189c729bf2a5ff9972f29ec
+---
+
+# 015: Report empty image generation results (light)
+
+## Why
+
+WAT-1304 reports an unhelpful CLI outcome when the provider supplies no images.
+The current image command silently succeeds without file output and accesses a
+missing first image with file output. The bound manager authorizes one combined
+light implementation PR for project `llmist`, author `llmist-implement`, repository
+`zbigniewsobiecki/llmist`, base `dev` at the locked revision.
+
+## What
+
+- Reject an empty provider image list with a clear image-generation error in
+  `packages/cli/src/image-command.ts` before output handling or a success summary.
+- Preserve URL/base64 stdout output, decoded file writing and URL fallback.
+- Use the existing offline fixture in `image-command.test.ts` to assess the
+  reported behavior and exercise the real registered command's diagnostic and
+  failing exit code, including quiet mode.
+- The repository's file-output flag is `--output` (`-o`); interpret the brief's
+  `--output-file` mode as this existing mode, without adding or renaming flags.
+- Research skipped: this is an established command error boundary with no new
+  dependency or technology choice. No live provider is needed.
+
+## Out of scope
+
+- WAT-1297 image-count validation and its original operation; numeric parsing.
+- Provider adapters, SDK contracts, malformed individual image entries, new flags,
+  retries, releases, production deployment and unrelated test cleanup.
+- Independent PR review, exact-head CI and merge remain manager-owned gates.
+
+## Acceptance Criteria
+
+1. An empty image list produces a clear CLI error and exit code 1 in both stdout
+   and file-output modes, including quiet mode, without an image or saved file.
+2. Successful URL/base64 stdout output, file writing, URL fallback and summaries
+   retain their existing behavior.
+3. Focused offline tests and build, typecheck, lint, unit, coverage and mocked E2E
+   pass; fresh-context local review and the done-gate pass before delivery.
+
+## Execution (TDD task list)
+
+### 1. Guard empty image results
+
+**Tests first** (`packages/cli/src/image-command.test.ts`): use the existing
+`createMockClient` fixture with `images: []` for both modes. Direct execution must
+reject with a message identifying that the provider returned no images. Expected
+red: stdout mode resolves, while file mode throws a property-access TypeError.
+Exercise `registerImageCommand` through Commander for both modes with quiet on
+and off: stderr names the empty provider result, exit code is 1, stdout is empty,
+no file is written and no success summary is printed. Expected red: missing
+failure status in stdout mode and an opaque property-access error in file mode.
+Retain all existing success assertions; add registered-command URL/file success
+checks to verify the command error wrapper does not change successful behavior.
+
+**Implementation** (`packages/cli/src/image-command.ts`): reject an empty
+`result.images` immediately after generation, before either output branch, using
+the existing `executeAction` error formatter and exit-code handling.
+
+### 2. Verify and complete
+
+Add one changelog fragment. Stage all intended files, run the target checks
+sequentially, review the full locked-base delta, run the done-gate and complete
+the light spec. The authored spec and lock ride in the first code commit using
+normal hooks and Conventional Commits.
+
+## Manual Verification
+
+n/a — all acceptance criteria have automated checks.
+
+## Documentation Impact
+
+| File | Change |
+|---|---|
+| `changelog.d/wat-1304-empty-image-result.md` | Describe the clear empty-result error in both modes. |
+
+No guide or CLAUDE.md update: command flags and successful usage remain the same.
+
+## Verification
+
+Run the image-command suite, followed sequentially by `npm run build`,
+`npm run typecheck`, `npm run lint`, `npm test`, `npm run test:coverage` and
+`npm run test:e2e`. Only offline mocked results are used. Record red/green,
+source-readiness results and review conclusions below.
+
+## Delivery Verification
+
+The writer checks the exact committed candidate in a disposable checkout before
+trusted-hook delivery. The manager owns independent review, required
+`lint-and-test`, `validate-commits` and `e2e-tests` at the reviewed PR head, and
+merge. Completion here records local source readiness only.
+
+## Progress
+
+- [x] AC #1: both output modes report an empty provider result and exit 1,
+  including quiet mode; command tests verify no file, image or success summary.
+- [x] AC #2: all nine existing success tests and two registered-command success
+  tests pass; no existing assertion is removed or weakened.
+- [x] AC #3: build/typecheck/lint pass (existing lint warnings); unit/coverage
+  each pass 7,178 tests; mocked E2E passes 99 with 4 existing skips. Fresh-context
+  review of the full locked-base delta reports no actionable findings.
+
+Offline reproduction: six expected failures confirm silent stdout success and
+the file-mode `b64Json` property-access TypeError; all 17 tests pass after the
+guard. Protected Node 24.22.1 and npm 10.9.2 complete `npm ci --engine-strict`;
+Lefthook 1.13.6 installs directly, validates and has executable required hooks.
+All 801 tracked inputs except this spec lifecycle file match their pre-check
+hashes (code/imports, tests/helpers/fixtures, configs and lockfile). Manifest
+SHA-256: `d88760c3c1fcecec1904e100c01a57ad6e334ebf797c68245d88df8d6f6faaed`.
