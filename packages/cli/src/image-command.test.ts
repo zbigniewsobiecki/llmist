@@ -82,6 +82,23 @@ describe("image-command", () => {
 
   describe("executeImage", () => {
     it.each([
+      "2",
+      "3",
+    ])("should reject count %s with one output path before generation", async (count) => {
+      const mockClient = createMockClient({
+        images: [{ b64Json: "Zmlyc3Q=" }, { b64Json: "c2Vjb25k" }],
+        usage: { size: "1024x1024", quality: "standard" },
+      });
+      const env = createMockEnv(mockClient);
+
+      await expect(
+        executeImage("A sunset", { model: "dall-e-3", count, output: "result.png" }, env),
+      ).rejects.toThrow(/--output.*one image/i);
+      expect(mockClient.image.generate).not.toHaveBeenCalled();
+      expect(writeFileSync).not.toHaveBeenCalled();
+    });
+
+    it.each([
       undefined,
       "test-image.png",
     ])("should reject an empty image result with output %s", async (output) => {
@@ -297,6 +314,120 @@ describe("image-command", () => {
   });
 
   describe("registered image command", () => {
+    describe.each([false, true])("with quiet=%s", (quiet) => {
+      it.each([
+        {
+          source: "CLI flags",
+          config: undefined,
+          args: ["--count", "2", "--output", "/tmp/result.png"],
+        },
+        { source: "configured count", config: { count: 2 }, args: ["--output", "/tmp/result.png"] },
+        {
+          source: "configured output",
+          config: { output: "/tmp/result.png" },
+          args: ["--count", "2"],
+        },
+        {
+          source: "configured count and output",
+          config: { count: 3, output: "/tmp/result.png" },
+          args: [],
+        },
+        {
+          source: "CLI count override",
+          config: { count: 1, output: "/tmp/result.png" },
+          args: ["--count", "2"],
+        },
+      ])("should reject multiple images with one output path from $source", async ({
+        config,
+        args,
+      }) => {
+        const mockClient = createMockClient({
+          images: [{ b64Json: "Zmlyc3Q=" }, { b64Json: "c2Vjb25k" }],
+          usage: { size: "1024x1024", quality: "standard" },
+        });
+        const env = createMockEnv(mockClient, { stderrTTY: true });
+        const program = new Command();
+        registerImageCommand(program, env, config);
+
+        await program.parseAsync(["image", "A sunset", ...args, ...(quiet ? ["--quiet"] : [])], {
+          from: "user",
+        });
+
+        expect.soft(env.stderr.output).toMatch(/Error:.*--output.*one image/i);
+        expect.soft(env.stderr.output).toMatch(/--count 1/);
+        expect.soft(env.stderr.output).toMatch(/omit --output/);
+        expect.soft(env.setExitCode).toHaveBeenCalledWith(1);
+        expect.soft(mockClient.image.generate).not.toHaveBeenCalled();
+        expect.soft(writeFileSync).not.toHaveBeenCalled();
+        expect.soft(env.stdout.output).toBe("");
+        expect.soft(env.stderr.output).not.toContain("Generating image");
+        expect.soft(env.stderr.output).not.toContain("Image saved");
+        expect.soft(env.stderr.output).not.toContain("image(s)");
+      });
+    });
+
+    it.each([
+      { source: "default count", config: undefined, args: ["--output", "result.png"] },
+      {
+        source: "explicit count",
+        config: undefined,
+        args: ["--count", "1", "--output", "result.png"],
+      },
+      { source: "configured count", config: { count: 1, output: "result.png" }, args: [] },
+      {
+        source: "CLI count override",
+        config: { count: 2, output: "result.png" },
+        args: ["--count", "1"],
+      },
+    ])("should save one image with $source", async ({ config, args }) => {
+      const mockClient = createMockClient({
+        images: [{ b64Json: "Zmlyc3Q=" }],
+        usage: { size: "1024x1024", quality: "standard" },
+      });
+      const env = createMockEnv(mockClient);
+      const program = new Command();
+      registerImageCommand(program, env, config);
+
+      await program.parseAsync(["image", "A sunset", ...args], { from: "user" });
+
+      expect(mockClient.image.generate).toHaveBeenCalledWith(
+        expect.objectContaining({ n: 1, responseFormat: "b64_json" }),
+      );
+      expect(writeFileSync).toHaveBeenCalledWith("result.png", Buffer.from("first"));
+      expect(env.stdout.output).toBe("");
+      expect(env.stderr.output).toContain("Image saved to result.png");
+      expect(env.setExitCode).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { source: "CLI count", config: undefined, args: ["--count", "2"] },
+      { source: "configured count", config: { count: 2 }, args: [] },
+      { source: "CLI count override", config: { count: 1 }, args: ["--count", "2"] },
+    ])("should output all image URLs with $source", async ({ config, args }) => {
+      const mockClient = createMockClient({
+        images: [
+          { url: "https://example.com/first.png" },
+          { url: "https://example.com/second.png" },
+        ],
+        usage: { size: "1024x1024", quality: "standard" },
+      });
+      const env = createMockEnv(mockClient);
+      const program = new Command();
+      registerImageCommand(program, env, config);
+
+      await program.parseAsync(["image", "A sunset", ...args], { from: "user" });
+
+      expect(mockClient.image.generate).toHaveBeenCalledWith(
+        expect.objectContaining({ n: 2, responseFormat: "url" }),
+      );
+      expect(env.stdout.output).toBe(
+        "https://example.com/first.png\nhttps://example.com/second.png\n",
+      );
+      expect(writeFileSync).not.toHaveBeenCalled();
+      expect(env.stderr.output).toBe("");
+      expect(env.setExitCode).not.toHaveBeenCalled();
+    });
+
     it.each([
       { fileOutput: false, quiet: false },
       { fileOutput: false, quiet: true },

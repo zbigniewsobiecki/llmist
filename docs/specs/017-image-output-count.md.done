@@ -1,0 +1,119 @@
+---
+id: 017
+slug: image-output-count
+level: spec-light
+title: Reject multiple images with one output path
+created: 2026-12-10
+status: done
+locked_at: 388fc98274c28fb07f1df808b1d7c6839c5e7c3c
+---
+
+# 017: Reject multiple images with one output path (light)
+
+## Why
+
+WAT-1325 attributes an offline reproduction to dev at the locked revision.
+The bound manager supplies the Linear description read on 2026-12-10. Registered
+`image --count 2 --output /tmp/result.png` sends `n: 2` to a mock provider
+returning two distinct base64 images, writes only the first and reports success.
+The assignment binds project `llmist`, author `llmist-implement`, repository
+`zbigniewsobiecki/llmist` and base `dev`.
+
+## What
+
+- Reject an effective image count above one with a supplied output path in
+  `packages/cli/src/image-command.ts` before resolving input or creating a client.
+- Report an actionable error through the existing registered-command wrapper.
+- Use the count and output values Commander resolves from CLI flags and config.
+  Preserve single-image file output and multiple-image stdout output.
+- Research skipped because this uses the existing command validation pattern
+  and offline mock fixture without a new dependency or technology choice.
+
+## Out of scope
+
+- WAT-1297 remains held. Malformed image-count validation, count parsing and
+  its original operation stay outside this assignment.
+- Provider adapters, SDK types, config schemas, new flags, automatic filenames,
+  performance claims, unrelated cleanup, live providers, release and deployment.
+- Independent PR review, CI and merge remain manager-owned delivery gates.
+
+## Acceptance Criteria
+
+1. When the effective count exceeds one and an output path is supplied, direct
+   execution rejects before provider contact. Registered execution reports an
+   error naming both options and a remedy, exits 1 and writes no image or success
+   summary, including quiet mode and configured counts/output paths.
+2. Single-image file output and multiple-image stdout work through the registered
+   CLI with default, explicit and configured counts, including CLI overrides.
+3. Focused offline tests and build, typecheck, lint, unit, coverage and mocked E2E
+   pass. Local review and the spec done-gate pass before delivery.
+
+## Execution (TDD task list)
+
+### 1. Guard the output/count combination
+
+**Tests first** (`packages/cli/src/image-command.test.ts`) use the existing mock
+client, streams and filesystem. Direct counts 2 and 3 with a file must reject
+before provider contact. Registered cases use two distinct base64 images for
+CLI/config count and output, both configured and overrides in normal/quiet mode.
+Require an actionable error, exit 1, no provider call/file/success summary and
+empty stdout. Expected red is successful generation with `n: 2` and the first
+image written. Add registered successes for omitted/explicit/configured count 1
+and overriding configured count 2 to 1. Add multi-image stdout for CLI/config
+counts and overrides, asserting every URL and effective provider count.
+Retain every existing test and assertion.
+
+**Implementation** (`packages/cli/src/image-command.ts`) keep the current
+`Number.parseInt` expression, compute `n` before input/client setup and throw
+when `options.output` is truthy and `n > 1`. Name `--output` and `--count` in the
+error and explain using count 1 or stdout. Use the existing error boundary.
+
+### 2. Verify and complete
+
+Add one changelog fragment. Stage intended files, run the six checks sequentially,
+review the full locked-base delta and pass the done-gate. The authored spec and
+lock ride in the first code commit with normal hooks and a Conventional Commit.
+
+## Manual Verification
+
+n/a — all acceptance criteria have automated checks.
+
+## Documentation Impact
+
+| File | Change |
+|---|---|
+| `changelog.d/wat-1325-image-output-count.md` | Describe the conflict error and valid output choices. |
+
+The error supplies the usage guidance. Existing guides do not document this
+combination. CLAUDE.md requires no update for this command-local change.
+
+## Verification
+
+Run the image-command suite, then sequentially `npm run build`, `npm run typecheck`,
+`npm run lint`, `npm test`, `npm run test:coverage` and `npm run test:e2e`.
+
+## Delivery Verification
+
+The writer checks the exact committed candidate in a disposable checkout before
+trusted-hook delivery. The manager owns independent review and required
+`lint-and-test`, `validate-commits` and `e2e-tests` at the reviewed head, and merge.
+Completion records local source readiness.
+
+## Progress
+
+- [x] AC #1: two direct and ten registered conflict cases pass, covering config
+  defaults, CLI overrides and quiet mode, with no provider call or file write.
+- [x] AC #2: 36 focused tests pass, including seven registered success cases.
+- [x] AC #3: build/typecheck/lint pass with existing lint warnings. Unit/coverage
+  each pass 7,231 tests. Mocked E2E passes 99 with four existing skips.
+
+Before implementation, 12 conflict cases fail for the expected reason. The
+registered CLI sends `n: 2`, writes only the first decoded image and reports
+success, confirming the attributed offline reproduction on unchanged source.
+Fresh-context local review of the full locked-base delta and the done-gate pass.
+Protected Node 24.22.1/npm 10.9.2 pass `npm ci --engine-strict`. Lefthook 1.13.6
+installs directly, validates and supplies all three executable required hooks.
+All 805 tracked verification inputs except this spec lifecycle file match their
+pre-check paths and SHA-256 values, including code/imports, tests/helpers/fixtures,
+configs and lockfile. Manifest SHA-256 is
+`17a612554c74af6f5ecec15ce8289491373c343ba309f4b16e83c63f3c174685`.
