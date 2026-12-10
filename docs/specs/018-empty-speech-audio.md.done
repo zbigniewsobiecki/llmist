@@ -1,0 +1,117 @@
+---
+id: 018
+slug: empty-speech-audio
+level: spec-light
+title: Reject empty speech audio before output
+created: 2026-12-10
+status: done
+locked_at: 7f4ce866df05533939b1e694f0f06e9ac0be7a57
+---
+
+# 018: Reject empty speech audio before output (light)
+
+## Why
+
+WAT-1326 attributes a reproduction on dev `388fc98274c28fb07f1df808b1d7c6839c5e7c3c`:
+the registered `speech fixture --output /tmp/repro-only.mp3` command accepts an
+empty mock ArrayBuffer, writes zero bytes and logs `Audio saved`. File writes
+are intercepted and no live provider is used. Assess this on the refreshed dev
+base and replace misleading success with an actionable error.
+The bound manager authorizes one implementation PR into dev for project `llmist`,
+author `llmist-implement`, repository `zbigniewsobiecki/llmist`.
+
+## What
+
+- Reject zero-byte audio in `packages/cli/src/speech-command.ts` before file or
+  stdout output and before success summaries; explain the empty provider result
+  and suggest retrying or choosing another speech model.
+- Preserve nonempty bytes and existing output behavior for both destinations.
+- Use existing offline mock-provider tests in `speech-command.test.ts`, including
+  the registered command's error wrapper in normal and quiet modes.
+- Research skipped: an established command error boundary, no new technology.
+
+## Out of scope
+
+- WAT-1297 and unrelated holds; speech-speed parsing (preserve WAT-1306), provider
+  adapters, SDK contracts, audio decoding, new flags, automatic retries or cleanup.
+- Live provider calls, releases and deployment. Independent review, exact-head CI
+  and merge remain manager-owned gates.
+
+## Acceptance Criteria
+
+1. Empty audio fails with an actionable speech-generation error and exit code 1
+   for file and stdout destinations, including quiet mode. Neither destination
+   receives audio and no saved-file message or success summary appears.
+2. Nonempty audio reaches the selected destination unchanged, retaining success
+   reporting and quiet behavior. All existing finite-speed tests remain intact.
+3. Focused offline tests and build, typecheck, lint, unit, coverage and mocked E2E
+   pass; fresh-context local review and the done-gate pass before delivery.
+
+## Execution (TDD task list)
+
+### 1. Guard the empty audio result
+
+**Tests first** (`packages/cli/src/speech-command.test.ts`): direct execution with
+empty audio rejects in both destinations. Expected red: resolves instead of
+rejecting. Registered commands with empty audio in both destinations and normal/
+quiet modes report an actionable error and exit 1, with no file/stdout writes or
+success reporting. Expected red: no error or failing exit status, file mode
+reports `Audio saved`. Add registered nonempty file/stdout success checks in both
+modes using exact binary bytes; retain every existing assertion.
+
+**Implementation** (`packages/cli/src/speech-command.ts`): guard the generated
+audio buffer's length before output handling; throw through the existing
+`executeAction` wrapper. Leave speed validation and nonempty output unchanged.
+
+### 2. Verify and complete
+
+Add one changelog fragment. Stage intended files, run the target checks
+sequentially, review the entire locked-base delta, run the done-gate and complete
+the light spec. The authored spec and lock ride in the first code commit with
+normal hooks and a Conventional Commit message.
+
+## Manual Verification
+
+n/a — all acceptance criteria have automated checks.
+
+## Documentation Impact
+
+| File | Change |
+|---|---|
+| `changelog.d/wat-1326-empty-speech-audio.md` | Explain the empty-audio error before either output destination. |
+
+No guide or CLAUDE.md update: flags and successful usage remain the same.
+
+## Verification
+
+Run the speech-command suite, followed sequentially by `npm run build`,
+`npm run typecheck`, `npm run lint`, `npm test`, `npm run test:coverage` and
+`npm run test:e2e`. Only offline mocked results are used. Record red/green,
+source-readiness results and review conclusions below.
+
+## Delivery Verification
+
+The writer runs the speech suite in a disposable checkout of the exact committed
+candidate and compares all verification inputs before trusted-hook delivery.
+The manager owns independent review and required
+`lint-and-test`, `validate-commits` and `e2e-tests` at the reviewed head, and merge.
+Completion here records local source readiness only.
+
+## Progress
+
+- [x] AC #1: both destinations report empty provider audio and exit 1 in normal
+  and quiet modes, with no output write, saved-file message or success summary.
+- [x] AC #2: all 60 focused tests pass, including exact nonempty binary bytes
+  for both destinations/modes and every existing speech-speed assertion.
+- [x] AC #3: build/typecheck/lint pass (existing lint warnings); unit/coverage
+  each pass 7,241 tests; mocked E2E passes 99 with 4 existing skips. Fresh-context
+  review of the entire locked-base delta passes with no actionable findings.
+
+Before implementation, six new cases fail for the expected reason: empty audio
+resolves and the registered file command reports `Audio saved`. All four new
+nonempty cases and all 50 original tests pass before and after the guard.
+Protected Node 24.22.1/npm 10.9.2 pass `npm ci --engine-strict`; Lefthook 1.13.6
+installs directly, validates and has all three executable required hooks.
+All 807 tracked verification inputs except this spec lifecycle file match their
+pre-check hashes, covering code/imports, tests/helpers/fixtures, configs and lockfile.
+Manifest SHA-256: `ab47a251cca729a3c47906c0b8590acd8e2fe320021d2e76717ea6f63e8cd6d7`.
