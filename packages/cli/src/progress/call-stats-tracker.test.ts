@@ -213,18 +213,6 @@ describe("CallStatsTracker", () => {
       expect(tracker.totalCost).toBeCloseTo(0.18, 5);
     });
 
-    test("strips provider prefix for cost calculation", () => {
-      const registry = new MockModelRegistry();
-      registry.setCost("gpt-4", 30, 60);
-
-      const tracker = new CallStatsTracker(registry as unknown as ModelRegistry);
-      tracker.startCall("openai:gpt-4", 1000);
-      tracker.endCall({ inputTokens: 1000, outputTokens: 500, totalTokens: 1500 });
-
-      // Should recognize "gpt-4" after stripping "openai:" prefix
-      expect(tracker.totalCost).toBeCloseTo(0.06, 5);
-    });
-
     test("does not calculate cost when usage is missing", () => {
       const registry = new MockModelRegistry();
       registry.setCost("gpt-4", 30, 60);
@@ -512,18 +500,6 @@ describe("CallStatsTracker", () => {
       expect(cost).toBeCloseTo(0.06, 5);
     });
 
-    test("strips provider prefix for cost calculation", () => {
-      const registry = new MockModelRegistry();
-      registry.setCost("gpt-4", 30, 60);
-
-      const tracker = new CallStatsTracker(registry as unknown as ModelRegistry);
-      tracker.startCall("openai:gpt-4", 1000);
-      tracker.setInputTokens(1000, false);
-
-      const cost = tracker.calculateCurrentCallCost(500);
-      expect(cost).toBeCloseTo(0.06, 5);
-    });
-
     test("handles model registry errors gracefully", () => {
       const registry = new MockModelRegistry();
       registry.setShouldThrow(true);
@@ -593,17 +569,6 @@ describe("CallStatsTracker", () => {
 
       const percent = tracker.getContextUsagePercent();
       expect(percent).toBeCloseTo(25, 1); // 25000/100000 * 100 = 25%
-    });
-
-    test("strips provider prefix for model lookup", () => {
-      const registry = new MockModelRegistry();
-      registry.setContextWindow("gpt-4", 128000);
-
-      const tracker = new CallStatsTracker(registry as unknown as ModelRegistry);
-      tracker.startCall("openai:gpt-4", 64000);
-
-      const percent = tracker.getContextUsagePercent();
-      expect(percent).toBeCloseTo(50, 1); // 64000/128000 * 100 = 50%
     });
   });
 

@@ -1,5 +1,4 @@
 import type { ModelRegistry, TokenUsage } from "llmist";
-import { stripProviderPrefix } from "../ui/formatters.js";
 
 export type ProgressMode = "streaming" | "cumulative";
 
@@ -73,11 +72,8 @@ export class CallStatsTracker {
       // Calculate and accumulate cost if model registry is available
       if (this.modelRegistry && this.model) {
         try {
-          // Strip provider prefix if present (e.g., "openai:gpt-5-nano" -> "gpt-5-nano")
-          const modelName = stripProviderPrefix(this.model);
-
           const cost = this.modelRegistry.estimateCost(
-            modelName,
+            this.model,
             usage.inputTokens,
             usage.outputTokens,
             usage.cachedInputTokens ?? 0,
@@ -182,11 +178,8 @@ export class CallStatsTracker {
     if (!this.modelRegistry || !this.model) return 0;
 
     try {
-      // Strip provider prefix if present (e.g., "anthropic:claude-sonnet-4-5" -> "claude-sonnet-4-5")
-      const modelName = stripProviderPrefix(this.model);
-
       const cost = this.modelRegistry.estimateCost(
-        modelName,
+        this.model,
         this.callInputTokens,
         outputTokens,
         this.callCachedInputTokens,
@@ -209,10 +202,7 @@ export class CallStatsTracker {
       return null;
     }
 
-    // Strip provider prefix if present (e.g., "anthropic:claude-sonnet-4-5" -> "claude-sonnet-4-5")
-    const modelName = stripProviderPrefix(this.model);
-
-    const limits = this.modelRegistry.getModelLimits(modelName);
+    const limits = this.modelRegistry.getModelLimits(this.model);
     if (!limits?.contextWindow) {
       return null;
     }

@@ -1,5 +1,4 @@
 import type { ModelRegistry } from "llmist";
-import { stripProviderPrefix } from "../ui/formatters.js";
 
 /**
  * Represents a nested agent LLM call tracked under a parent gadget invocation.
@@ -118,9 +117,8 @@ export class NestedOperationTracker {
         // Calculate cost using model registry (first-class subagent metric)
         // Use agent.* values which include preserved initial values from addNestedAgent()
         try {
-          const modelName = stripProviderPrefix(agent.model);
           const costResult = this.modelRegistry.estimateCost(
-            modelName,
+            agent.model,
             agent.inputTokens ?? 0,
             agent.outputTokens,
             agent.cachedInputTokens,
