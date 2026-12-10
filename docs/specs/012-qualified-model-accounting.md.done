@@ -1,0 +1,120 @@
+---
+id: 012
+slug: qualified-model-accounting
+level: spec-light
+title: Preserve qualified model IDs in CLI accounting
+created: 2026-12-10
+status: done
+locked_at: 309c2d4e016055f365530bd74ce1f708c019fa6e
+---
+
+# 012: Preserve qualified model IDs in CLI accounting (light)
+
+## Why
+
+WAT-1300 reports missing CLI cost and context information for a registered
+fine-tuned model. The CLI display helper keeps only the second colon-delimited
+segment, while the existing registry accepts complete provider-qualified IDs.
+
+## What
+
+- Pass complete model IDs into registry lookups in `CallStatsTracker` and
+  `NestedOperationTracker`, preserving registered pricing and context limits.
+- Use one real offline registry fixture for live cost, cumulative cost, context
+  usage and nested cost; preserve bare and provider-qualified ordinary models.
+- Decisions: retain registry normalization and display formatting as they are;
+  use runtime registration, no new APIs or dependencies. Research skipped:
+  the behavior and supported registration API are defined by current source.
+- The attributed ID is `openai:ft:gpt-4o-2024-08-06:my-org:custom:abc123`.
+  With registered input/output rates of $7.5/$30 per million tokens, 1,000 input
+  and 500 output tokens cost $0.02250. A registered 128,000-token context gives
+  0.78125% usage for 1,000 input tokens. These are fixture values, not verified
+  live provider pricing or limits.
+
+## Out of scope
+
+- Registry, model parsing, display formatting, provider behavior and public APIs.
+- Live provider calls, releases, deployments, merging and issue-state changes.
+- Support for unqualified colon-containing IDs beyond the existing registry API.
+
+## Acceptance Criteria
+
+1. The qualified fine-tuned model yields $0.02250 live and completed-call cost
+   for the stated usage; two completed calls accumulate $0.04500.
+2. Its registered context is 128,000 tokens and tracker context usage is 0.78125%.
+3. Nested completion calculates $0.02250 from the same registered fixture;
+   parent aggregation includes that cost.
+4. Ordinary bare and qualified IDs retain cost and context accounting.
+5. Focused tests, build, typecheck, lint, unit, coverage, mocked E2E and the
+   local-review gate pass; the done-gate confirms source completion.
+
+## Execution (TDD task list)
+
+### 1. Reproduce using the real registry
+
+**Tests first** (`packages/cli/src/progress/model-accounting.test.ts`):
+- Register fine-tuned and ordinary models in one offline fixture using
+  `ModelRegistry.registerModels`. Verify full-ID registry cost and limits.
+- Parameterize live cost, cumulative cost, context usage and nested cost tests
+  over the fine-tuned ID and bare/qualified ordinary IDs. Expected red for the
+  fine-tuned ID: live/cumulative cost `0`, context `null`, nested cost `undefined`.
+- Replace three ordinary prefix tests in `call-stats-tracker.test.ts` that use
+  an exact-key mock with real-registry coverage of the same assertions:
+  live/cumulative cost $0.06 and context usage 50% at 64,000 input tokens.
+- Replace the nested exact-key mock's qualified Gemini cost test with the same
+  $0.00180 assertion using the real offline registry fixture.
+- Align the wrapper fixture in `packages/cli/src/utils.test.ts` with the full-ID
+  lookup contract; retain its existing $0.00180 assertion.
+
+**Implementation** (`packages/cli/src/progress/call-stats-tracker.ts`,
+`packages/cli/src/progress/nested-operation-tracker.ts`):
+- Pass stored full IDs directly into all four existing registry lookups.
+- Remove accounting imports and comments for the display-only prefix helper.
+
+### 2. Verify and complete
+
+Run focused suites and all required checks, obtain fresh-context gate review,
+record evidence below, pass the done-gate, and mark this spec done. The authored
+spec and lock ride in the first code commit using normal repository hooks.
+
+## Manual Verification
+
+n/a — all acceptance criteria use automated checks and source review.
+
+## Documentation Impact
+
+| File | Change |
+|---|---|
+| `changelog.d/wat-1300-qualified-model-accounting.md` | Describe the CLI accounting correction. |
+| This spec | Record reproduction, test ownership and verification evidence. |
+
+No user guide or CLAUDE.md update: no configuration or API changes.
+
+## Verification
+
+Run the tracker/progress, stream-progress and utils suites, then `npm run build`,
+`npm run typecheck`, `npm run lint`, `npm test`, `npm run test:coverage`, and
+`npm run test:e2e` sequentially. Stage all intended files before final checks.
+
+## Delivery Verification
+
+The writer checks the final committed candidate's focused tests in a disposable
+checkout before trusted-hook publication. The manager owns independent review,
+required exact-head CI, merge and issue closeout. No live-provider verification.
+
+## Progress
+
+- [x] AC #1: real-registry tests verify $0.02250 live/final and $0.04500 accumulated.
+- [x] AC #2: registry returns 128,000; tracker reports 0.78125% at 1,000 tokens.
+- [x] AC #3: nested and parent costs are $0.02250 using the same fixture.
+- [x] AC #4: bare/qualified ordinary accounting and qualified Gemini cost pass.
+- [x] AC #5: build/typecheck/lint pass; unit and coverage each pass 7,117 tests;
+  mocked E2E passes 99 (4 existing skips). Fresh-context local review passes.
+
+Evidence: original tracker suites pass 106 tests; the new fixture initially
+passes 10 and fails the four fine-tuned accounting paths exactly as predicted.
+Final focused suites pass 277 tests. Four moved assertions retain their numeric
+expectations in `model-accounting.test.ts:70,77,88,58`; none are weakened.
+Verification covers all 795 tracked input paths except this spec; SHA-256 of
+the ordered path/hash manifest: `1037c9032032c8d6b0801f95c4dc3f9e5a46d0499b0362c5eca75413f1df3efa`.
+Final metadata edits require an identical input-manifest comparison for reuse.

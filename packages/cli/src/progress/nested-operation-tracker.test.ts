@@ -199,21 +199,6 @@ describe("NestedOperationTracker", () => {
       expect(agent?.cost).toBe(0.0025);
     });
 
-    test("calculates cost using model registry when cost not provided", () => {
-      const registry = new MockModelRegistry();
-      registry.setCost("gemini-2.5-flash", 0.15, 0.6); // Per 1M tokens
-
-      const tracker = new NestedOperationTracker(registry as unknown as ModelRegistry);
-      tracker.addNestedAgent("agent:0", "parent-123", 1, "gemini:gemini-2.5-flash", 1, {
-        inputTokens: 10000,
-      });
-      tracker.updateNestedAgent("agent:0", { inputTokens: 10000, outputTokens: 500 });
-
-      const agent = tracker.getNestedAgentsMap().get("agent:0");
-      // Cost: (10000/1M * 0.15) + (500/1M * 0.60) = 0.0015 + 0.0003 = 0.0018
-      expect(agent?.cost).toBeCloseTo(0.0018, 4);
-    });
-
     test("skips cost calculation when no outputTokens", () => {
       const registry = new MockModelRegistry();
       registry.setCost("gpt-4", 30, 60);

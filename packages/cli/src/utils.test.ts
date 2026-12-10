@@ -507,7 +507,7 @@ describe("StreamProgress nested operations", () => {
     test("calculates cost using model registry when cost not provided", () => {
       const stream = new MockWritableStream();
       const registry = new MockModelRegistry();
-      registry.setCost("gemini-2.5-flash", 0.15, 0.6); // Per 1M tokens
+      registry.setCost("gemini:gemini-2.5-flash", 0.15, 0.6); // Per 1M tokens
 
       const progress = new StreamProgress(stream, false, registry as any);
 
