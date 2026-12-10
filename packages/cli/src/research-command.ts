@@ -71,15 +71,12 @@ function parseRef(raw: string, flag: string): ResearchJobRef {
 }
 
 /**
- * Parse a positive-integer CLI flag, failing clearly instead of forwarding a
- * `NaN` (or non-positive) value downstream. `--timeout notanumber` would
- * otherwise become `NaN` → `setTimeout(fn, NaN)` → 0ms → a confusing instant
- * `ResearchTimeoutError`; `--max-tool-calls xyz` would forward `NaN` to the
- * provider.
+ * Parse an entire positive decimal integer, rejecting malformed limits rather
+ * than silently accepting a numeric prefix (e.g. "30sec" or "1.5").
  */
 function parsePositiveInt(raw: string, flag: string): number {
-  const value = Number.parseInt(raw, 10);
-  if (!Number.isInteger(value) || value <= 0) {
+  const value = Number(raw);
+  if (!/^[0-9]+$/.test(raw) || !Number.isInteger(value) || value <= 0) {
     throw new Error(`${flag} expects a positive integer (got "${raw}").`);
   }
   return value;

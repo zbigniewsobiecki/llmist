@@ -348,6 +348,79 @@ describe("executeResearch — background workflow", () => {
 });
 
 describe("executeResearch — input validation", () => {
+  describe.each([
+    { option: "timeout", flag: "--timeout" },
+    { option: "maxToolCalls", flag: "--max-tool-calls" },
+  ] as const)("$flag", ({ option, flag }) => {
+    it.each([
+      "30sec",
+      "1.5",
+      "1.0",
+      "1e2",
+      "0x10",
+      "+1",
+      "-1",
+      "0",
+      "",
+      " ",
+      " 30",
+      "30 ",
+      "30\n",
+      "Infinity",
+      "NaN",
+      "9".repeat(400),
+    ])("rejects %j before starting a job", async (raw) => {
+      const { env, research } = makeEnv(fakeJob());
+      await expect(executeResearch("q", { model: "m", [option]: raw }, env)).rejects.toThrow(
+        `${flag} expects a positive integer`,
+      );
+      expect(research.start).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    { raw: "1", value: 1 },
+    { raw: "30", value: 30 },
+    { raw: "0015", value: 15 },
+    { raw: undefined, value: undefined },
+  ])("preserves limits for $raw and converts timeout seconds", async ({ raw, value }) => {
+    const { env, research } = makeEnv(fakeJob());
+    await executeResearch("q", { model: "m", timeout: raw, maxToolCalls: raw }, env);
+    expect(research.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeoutMs: value === undefined ? undefined : value * 1_000,
+        maxToolCalls: value,
+      }),
+    );
+  });
+
+  it("ignores malformed start-only limits when resuming", async () => {
+    const { env, research, stderr, stdout } = makeEnv(fakeJob());
+    const ref = { provider: "mock", model: "fake-research", jobId: "job-7" };
+    await executeResearch(
+      undefined,
+      { resume: JSON.stringify(ref), timeout: "30sec", maxToolCalls: "1.5" },
+      env,
+    );
+    expect(research.attach).toHaveBeenCalledWith(ref);
+    expect(research.start).not.toHaveBeenCalled();
+    expect(stderr()).toContain("--timeout is ignored with --resume");
+    expect(stdout()).toContain("Report line one.");
+  });
+
+  it("ignores malformed start-only limits when cancelling", async () => {
+    const { env, research, stderr } = makeEnv(fakeJob());
+    const ref = { provider: "mock", model: "fake-research", jobId: "job-7" };
+    await executeResearch(
+      undefined,
+      { cancel: JSON.stringify(ref), timeout: "30sec", maxToolCalls: "1.5" },
+      env,
+    );
+    expect(research.cancel).toHaveBeenCalledWith(ref);
+    expect(research.start).not.toHaveBeenCalled();
+    expect(stderr()).toContain("Cancelled research job job-7");
+  });
+
   it("rejects a non-numeric --timeout instead of forwarding NaN", async () => {
     const { env, research } = makeEnv(fakeJob());
     await expect(executeResearch("q", { model: "m", timeout: "notanumber" }, env)).rejects.toThrow(
@@ -415,6 +488,21 @@ describe("executeResearch — ignored flag warnings", () => {
 });
 
 describe("registerResearchCommand", () => {
+  it.each([
+    { flag: "--timeout", raw: "30sec" },
+    { flag: "--max-tool-calls", raw: "1.5" },
+  ])("rejects $flag $raw before starting a job", async ({ flag, raw }) => {
+    const { env, research } = makeEnv(fakeJob());
+    const program = new Command();
+    program.exitOverride();
+    registerResearchCommand(program, env);
+
+    await expect(
+      program.parseAsync(["node", "llmist", "deep-research", "q", "-m", "m", flag, raw]),
+    ).rejects.toThrow(`${flag} expects a positive integer`);
+    expect(research.start).not.toHaveBeenCalled();
+  });
+
   it("registers the command with config defaults applied", async () => {
     const { env, research } = makeEnv(fakeJob());
     const program = new Command();
