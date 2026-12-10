@@ -37,11 +37,17 @@ export async function executeImage(
   options: ImageCommandOptions,
   env: CLIEnvironment,
 ): Promise<void> {
+  const n = options.count ? Number.parseInt(options.count, 10) : 1;
+  if (options.output && n > 1) {
+    throw new Error(
+      "--output supports only one image. Use --count 1 or omit --output for multiple images.",
+    );
+  }
+
   const prompt = await resolvePrompt(promptArg, env);
   const client = env.createClient();
 
   const model = options.model;
-  const n = options.count ? Number.parseInt(options.count, 10) : 1;
 
   const stderrTTY = (env.stderr as NodeJS.WriteStream).isTTY === true;
 
