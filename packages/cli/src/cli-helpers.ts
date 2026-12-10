@@ -15,7 +15,7 @@ export interface NumericParserOptions {
 
 /**
  * Creates a parser function for numeric command-line options with validation.
- * Validates that values are numbers, optionally integers, and within min/max bounds.
+ * Validates that values are finite numbers, optionally integers, and within min/max bounds.
  *
  * @param options - Parser configuration (label, integer, min, max)
  * @returns Parser function that validates and returns the numeric value
@@ -31,6 +31,10 @@ export function createNumericParser({
     const parsed = Number(value);
     if (Number.isNaN(parsed)) {
       throw new InvalidArgumentError(`${label} must be a number.`);
+    }
+
+    if (!Number.isFinite(parsed)) {
+      throw new InvalidArgumentError(`${label} must be a finite number.`);
     }
 
     if (integer && !Number.isInteger(parsed)) {

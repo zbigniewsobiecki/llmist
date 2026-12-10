@@ -1,0 +1,120 @@
+---
+id: 013
+slug: finite-numeric-options
+level: spec-light
+title: Reject non-finite CLI numeric options
+created: 2026-12-10
+status: done
+locked_at: 4e1d8a8b55aae0f52a2e63ae6b4a67eefb9e3efc
+---
+
+# 013: Reject non-finite CLI numeric options (light)
+
+## Why
+
+WAT-1302 reports that the agent's `--budget 1e9999` is accepted as `Infinity`,
+while `--budget 0.25` is valid. The parser checks for `NaN` but can return
+infinity. Numeric options need finite results before existing constraints apply.
+
+## What
+
+- Reject non-finite conversion results in `packages/cli/src/cli-helpers.ts`.
+- Keep finite `Number(value)` conversions, integer checks and bounds unchanged.
+- Add focused coverage in `cli-helpers.test.ts` and `option-helpers.test.ts`.
+- Decisions: preserve the existing NaN diagnostic, add a labeled finite-number
+  diagnostic for infinity, and leave flag registration unchanged. Research is
+  skipped: repository source defines this established validation pattern.
+- Combined-light scope is authorized by the manager for project
+  `8546617a-2a5c-43db-bc8a-fe8fe60ebb9c`, author `llmist-implement`.
+
+## Out of scope
+
+- Config-file validation, new numeric syntax rules, other CLI behavior,
+  dependencies, performance claims, model/provider calls, release/deployment.
+- Independent PR review, CI, merge, issue changes and closeout are manager-owned.
+
+## Acceptance Criteria
+
+1. Numeric option parsing rejects positive/negative infinity, including exponent
+   overflow, with `InvalidArgumentError` and a labeled finite-number diagnostic.
+   NaN keeps its current diagnostic; validation precedes integer/bounds checks.
+2. Registered agent `--budget 1e9999` is rejected and `--budget 0.25` returns
+   `0.25`; finite conversions and current integer/minimum/maximum behavior pass.
+3. Focused tests, build, typecheck, lint, unit, coverage and mocked E2E pass;
+   a fresh-context local review and the spec done-gate pass before delivery.
+
+## Execution (TDD task list)
+
+### 1. Reproduce and guard the numeric boundary
+
+**Tests first** (`packages/cli/src/cli-helpers.test.ts`): table-test rejection
+of `Infinity`, `+Infinity`, `-Infinity`, `1e9999`, and `-1e9999`, without
+bounds; verify overflow is rejected before integer/min/max validation.
+Expected red: infinity inputs do not throw, or produce a constraint diagnostic
+instead of the finite-number diagnostic. Guard large finite/exponent results.
+Retain existing NaN, empty string, decimal, integer and inclusive bound tests.
+
+**Tests first** (`packages/cli/src/option-helpers.test.ts`): exercise real
+`addAgentOptions` on a Commander command with no action/provider: reject
+overflow and accept `0.25`. Expected red: overflow does not throw; finite budget
+is already green. Record the attributed offline reproduction at the base.
+
+**Implementation** (`packages/cli/src/cli-helpers.ts`): check finiteness after
+the existing NaN check and before constraints, using `Number.isFinite` and
+`InvalidArgumentError`. Update the helper description to say finite numbers.
+
+### 2. Verify and complete
+
+Add one changelog fragment. Run focused suites, then all six target checks
+sequentially with intended changes staged. Obtain fresh-context local review
+of the entire delta from `locked_at`, run the done-gate and complete this spec.
+The authored spec and lock ride in the first code commit with normal hooks.
+
+## Manual Verification
+
+n/a — all behavioral criteria have automated coverage.
+
+## Documentation Impact
+
+| File | Change |
+|---|---|
+| `changelog.d/wat-1302-finite-numeric-options.md` | Record rejection of non-finite numeric CLI options. |
+
+No guide or CLAUDE.md update: existing finite-value option usage is unchanged.
+
+## Verification
+
+Run the `cli-helpers`, `option-helpers` and `cli` test files. Run
+`npm run build`, `npm run typecheck`, `npm run lint`, `npm test`,
+`npm run test:coverage`, and `npm run test:e2e` sequentially. Use only mocks.
+Record red/green outcomes and full-check conclusions here.
+
+## Delivery Verification
+
+The writer checks the exact committed candidate in a disposable checkout before
+trusted-hook publication. The manager owns independent review and required
+`lint-and-test`, `validate-commits`, `e2e-tests` results at the reviewed PR head,
+and eligible merging/closeout. Local checks do not claim remote CI or approval.
+
+## Progress
+
+- [x] AC #1: all five infinity/overflow inputs reject without bounds; three
+  constraint-precedence cases produce the finite-number diagnostic.
+- [x] AC #2: registered budget overflow rejects with Commander's
+  `commander.invalidArgument`; `0.25` returns `0.25`. Large finite values,
+  exponent syntax, NaN diagnostics, empty strings, integer rules and inclusive
+  min/max behavior pass (153 tests across three focused files).
+- [x] AC #3: build/typecheck/lint pass (existing lint warnings); unit/coverage
+  each pass 7,130 tests, mocked E2E passes 99 (4 existing skips). Fresh-context
+  review of all five files from the locked base passes with no findings.
+
+Offline registered-flag probe at locked base: `1e9999` returns `Infinity`,
+`0.25` returns `0.25`, with no action/provider invoked. Before implementation,
+9 new cases fail as expected (106 pass): six fail to throw; three produce
+integer/min/max diagnostics. All 153 focused tests pass after implementation.
+No tests/assertions are removed or weakened. Protected Node 24.22.1 and npm
+10.9.2 pass `npm ci --engine-strict`; Lefthook 1.13.6 installs directly and
+all three executable hook entries/configurations are verified. No policy changes.
+Verification input manifest: all tracked paths except this spec lifecycle file,
+covering code/imports, tests/helpers/fixtures, configs and lockfile, has SHA-256
+`903e7d421c1039cff7f06108874a7c87aebeddb420b40402ee9a235aba1b0b1b`.

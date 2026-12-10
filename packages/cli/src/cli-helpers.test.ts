@@ -107,6 +107,38 @@ describe("createNumericParser", () => {
     });
   });
 
+  describe("non-finite input", () => {
+    it.each([
+      "Infinity",
+      "+Infinity",
+      "-Infinity",
+      "1e9999",
+      "-1e9999",
+    ])("rejects %s without bounds", (value) => {
+      const parse = createNumericParser({ label: "Value" });
+      expect(() => parse(value)).toThrow(InvalidArgumentError);
+      expect(() => parse(value)).toThrow("Value must be a finite number.");
+    });
+
+    it.each([
+      { value: "1e9999", options: { integer: true } },
+      { value: "-1e9999", options: { min: 0 } },
+      { value: "1e9999", options: { max: 2 } },
+    ])("rejects overflow before constraints $options", ({ value, options }) => {
+      const parse = createNumericParser({ label: "Value", ...options });
+      expect(() => parse(value)).toThrow("Value must be a finite number.");
+    });
+
+    it.each([
+      ["1e2", 100],
+      ["1.7976931348623157e308", Number.MAX_VALUE],
+      ["-1.7976931348623157e308", -Number.MAX_VALUE],
+    ])("accepts finite %s", (value, expected) => {
+      const parse = createNumericParser({ label: "Value" });
+      expect(parse(value)).toBe(expected);
+    });
+  });
+
   describe("integer violation", () => {
     it("throws InvalidArgumentError when 1.5 is given with integer: true", () => {
       const parse = createNumericParser({ label: "MaxTokens", integer: true });
