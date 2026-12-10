@@ -1,7 +1,12 @@
 import { Writable } from "node:stream";
+import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CLIEnvironment } from "./environment.js";
-import { executeSpeech, type SpeechCommandOptions } from "./speech-command.js";
+import {
+  executeSpeech,
+  registerSpeechCommand,
+  type SpeechCommandOptions,
+} from "./speech-command.js";
 
 // Mock fs.writeFileSync
 vi.mock("node:fs", () => ({
@@ -99,6 +104,52 @@ describe("speech-command", () => {
   });
 
   describe("executeSpeech", () => {
+    it.each([
+      "1.5junk",
+      "Infinity",
+      "fast",
+      "",
+      "   ",
+      "+Infinity",
+      "-Infinity",
+      "NaN",
+      "1e9999",
+      "1e",
+      "1.2.3",
+      "0x10",
+      "0b10",
+    ])("should reject invalid speed %j before provider execution", async (speed) => {
+      const mockClient = createMockClient(createMockAudioResult({}));
+      const env = createMockEnv(mockClient);
+
+      await expect(executeSpeech("Speed test", { model: "tts-1", speed }, env)).rejects.toThrow(
+        /--speed.*finite decimal.*1\.5/i,
+      );
+      expect(mockClient.speech.generate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["0.25", 0.25],
+      ["4.0", 4],
+      ["+1.5", 1.5],
+      ["-0.5", -0.5],
+      ["0", 0],
+      [".5", 0.5],
+      ["1.", 1],
+      ["1.5e0", 1.5],
+      ["2.5e-1", 0.25],
+      [" 1.5 ", 1.5],
+    ])("should preserve decimal speed %j as %s", async (speed, expected) => {
+      const mockClient = createMockClient(createMockAudioResult({}));
+      const env = createMockEnv(mockClient);
+
+      await executeSpeech("Speed test", { model: "tts-1", speed: String(speed) }, env);
+
+      expect(mockClient.speech.generate).toHaveBeenCalledWith(
+        expect.objectContaining({ speed: expected }),
+      );
+    });
+
     it("should write audio buffer to stdout when no output file specified", async () => {
       const mockResult = createMockAudioResult({ format: "mp3", characterCount: 50 });
       const mockClient = createMockClient(mockResult);
@@ -388,6 +439,63 @@ describe("speech-command", () => {
       // stdout should be empty — data goes to file
       expect(env.stdout.output).toBe("");
       expect(writeFileSync).toHaveBeenCalled();
+    });
+  });
+
+  describe("registered speech command", () => {
+    it.each([
+      { speed: "1.5junk", quiet: false },
+      { speed: "Infinity", quiet: false },
+      { speed: "fast", quiet: false },
+      { speed: "1.5junk", quiet: true },
+      { speed: "Infinity", quiet: true },
+      { speed: "fast", quiet: true },
+    ])("should reject --speed $speed with quiet=$quiet without a provider call", async ({
+      speed,
+      quiet,
+    }) => {
+      const mockClient = createMockClient(createMockAudioResult({}));
+      const env = createMockEnv(mockClient, { stderrTTY: true });
+      const program = new Command();
+      registerSpeechCommand(program, env);
+      const args = ["speech", "Hello world", "--speed", speed];
+      if (quiet) args.push("--quiet");
+
+      await program.parseAsync(args, { from: "user" });
+
+      expect(env.stderr.output).toMatch(/Error:.*--speed.*finite decimal.*1\.5/i);
+      expect(env.setExitCode).toHaveBeenCalledWith(1);
+      expect(mockClient.speech.generate).not.toHaveBeenCalled();
+      expect(env.stdout.output).toBe("");
+    });
+
+    it.each([
+      { speed: "0.25", configSpeed: undefined, expected: 0.25 },
+      { speed: "1.5", configSpeed: undefined, expected: 1.5 },
+      { speed: undefined, configSpeed: undefined, expected: undefined },
+      { speed: undefined, configSpeed: 1.25, expected: 1.25 },
+      { speed: "1.5", configSpeed: 1.25, expected: 1.5 },
+    ])("should generate audio for speed=$speed and configSpeed=$configSpeed", async ({
+      speed,
+      configSpeed,
+      expected,
+    }) => {
+      const result = createMockAudioResult({});
+      const mockClient = createMockClient(result);
+      const env = createMockEnv(mockClient);
+      const program = new Command();
+      registerSpeechCommand(program, env, { speed: configSpeed });
+      const args = ["speech", "Hello world"];
+      if (speed !== undefined) args.push("--speed", speed);
+
+      await program.parseAsync(args, { from: "user" });
+
+      expect(mockClient.speech.generate).toHaveBeenCalledWith(
+        expect.objectContaining({ input: "Hello world", speed: expected }),
+      );
+      expect(env.stdout.output).toBe(Buffer.from(result.audio).toString());
+      expect(env.stderr.output).toBe("");
+      expect(env.setExitCode).not.toHaveBeenCalled();
     });
   });
 });
