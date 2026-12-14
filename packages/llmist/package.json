@@ -91,7 +91,7 @@
     "@types/marked-terminal": "^6.1.1",
     "@types/node": "^20.12.7",
     "dotenv": "^17.2.3",
-    "rimraf": "^5.0.5",
+    "rimraf": "^6.1.4",
     "tsup": "^9.0.0",
     "typescript": "^5.4.5"
   }

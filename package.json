@@ -38,7 +38,7 @@
     "@semantic-release/exec": "^7.0.3",
     "@semantic-release/git": "^10.0.1",
     "@vitest/coverage-v8": "^5.0.5",
-    "rimraf": "^5.0.5",
+    "rimraf": "^6.1.4",
     "semantic-release": "^25.0.2",
     "turbo": "^2.3.0",
     "typescript": "^5.4.5",
