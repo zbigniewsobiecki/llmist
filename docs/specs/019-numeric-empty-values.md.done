@@ -1,0 +1,117 @@
+---
+id: 019
+slug: numeric-empty-values
+level: spec-light
+title: Reject empty CLI numeric values
+created: 2026-12-14
+status: done
+locked_at: d64b11b77f939b30c7b625eec6d177ff0f683ab6
+---
+
+# 019: Reject empty CLI numeric values (light)
+
+## Why
+
+WAT-1408 asks for empty or whitespace-only CLI numeric input to fail rather
+than become zero through `Number(value)`. The existing helper test explicitly
+accepts an empty string as zero, allowing blank values through zero-inclusive
+bounds and integer validation. The bound manager authorizes one combined-light
+PR for project `llmist`, agent `llmist-implement`, repository
+`zbigniewsobiecki/llmist`, based on dev
+`d64b11b77f939b30c7b625eec6d177ff0f683ab6`.
+
+## What
+
+- Reject blank input in `packages/cli/src/cli-helpers.ts` before conversion,
+  using `InvalidArgumentError` and the exact labeled number diagnostic.
+- Preserve valid numeric strings, including zero, decimals, negatives and
+  trimmed numbers, and existing non-finite, integer and min/max rules.
+- Decisions: use the existing numeric error, retain `Number(value)` semantics
+  for nonblank values, add no dependencies. Research skipped: established
+  internal validation behavior.
+
+## Out of scope
+
+- WAT-1407 and WAT-1297 held work, other parsers, flags, config validation,
+  provider calls, performance claims, dependency changes and deployment.
+- Independent PR review, exact-head CI and merge remain manager-owned.
+
+## Acceptance Criteria
+
+1. Empty, spaces-only and tab inputs throw `InvalidArgumentError` with exactly
+   `${label} must be a number.`, including `min: 0` and `integer: true`.
+2. Zero, decimal, negative and trimmed numeric strings remain valid; existing
+   non-finite errors, integer constraints and inclusive min/max behavior pass.
+3. Focused tests, build, typecheck, lint, unit, coverage and mocked E2E pass;
+   fresh-context local review and the done-gate pass before delivery.
+
+## Execution (TDD task list)
+
+### 1. Guard blank numeric input
+
+**Tests first** (`packages/cli/src/cli-helpers.test.ts`): replace the test
+accepting empty input with table-driven empty/spaces/tab rejection in default,
+`min: 0`, `integer: true`, and combined modes. Assert error type and exact
+message. Expected red: function does not throw because the value becomes zero.
+Add trimmed-number and constrained-zero success cases; retain all other tests.
+
+**Implementation** (`packages/cli/src/cli-helpers.ts`): reject when
+`value.trim().length === 0` before `Number(value)`, leaving later checks intact.
+No refactor is needed unless the small guard introduces duplication worth fixing.
+
+### 2. Verify and complete
+
+Add one changelog fragment. Stage intended files and run all six checks
+sequentially. Review the full locked-base delta, run the done-gate and complete
+the light spec. The spec and lock ride in the first code commit with normal
+hooks and a Conventional Commit message.
+
+## Manual Verification
+
+n/a — all acceptance criteria have automated checks.
+
+## Documentation Impact
+
+| File | Change |
+|---|---|
+| `changelog.d/wat-1408-numeric-empty-values.md` | Explain blank numeric input rejection and valid zero support. |
+
+No guide or CLAUDE.md update: flags and valid usage remain unchanged.
+
+## Verification
+
+Run the `cli-helpers`, `option-helpers` and `cli` test files, then sequentially
+`npm run build`, `npm run typecheck`, `npm run lint`, `npm test`,
+`npm run test:coverage` and `npm run test:e2e`. Use existing offline mocked tests.
+Record red/green, verification conclusions and review below.
+
+## Delivery Verification
+
+The writer runs focused tests in a disposable checkout of the exact committed
+candidate and compares a complete verification-input manifest before trusted-hook
+publication. The manager owns independent review and required `lint-and-test`,
+`validate-commits` and `e2e-tests` at the reviewed PR head. No merge is authorized.
+
+## Progress
+
+- [x] AC #1: all 12 blank-input cases reject with the required type and exact
+  message in default, minimum-zero, integer and combined modes.
+- [x] AC #2: 172 focused tests pass across cli-helpers, option-helpers and cli;
+  valid numeric, trimmed, zero, non-finite, integer and boundary behavior passes.
+- [x] AC #3: build/typecheck/lint pass (existing lint warnings); unit/coverage
+  each pass 7,260 tests. Mocked E2E passes 99 tests with 4 existing skips.
+  Fresh-context review of all four files passes with no actionable findings.
+
+At the locked base, all 41 original helper tests pass, including the empty-to-zero
+assertion. Before the guard, 12 new blank-input cases fail to throw and 48 cases
+pass. With the guard, all 60 helper cases pass. The replaced empty-to-zero
+assertion is obsolete under AC #1; its replacement is the rejection matrix in
+`packages/cli/src/cli-helpers.test.ts:100`. All other assertions remain intact.
+No refactor is warranted for the four-line guard. CLAUDE.md remains untouched.
+Protected Node 24.22.1 and npm 10.9.2 pass `npm ci --engine-strict`.
+Lefthook 1.13.6 installs directly, validates and has all three executable hooks.
+Verification manifest covers all tracked paths (code/imports, tests/helpers/
+fixtures, configs and lockfile), excluding only this spec lifecycle document:
+SHA-256 `fbf4fbee602463b8bba146c1efe405a86100c1a268ca4181efd66e70d0b6d950`.
+The complete manifest matches before and after the six checks; it is compared
+again with the final committed candidate. No load generator is used or changed.

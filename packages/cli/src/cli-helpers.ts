@@ -28,6 +28,10 @@ export function createNumericParser({
   max,
 }: NumericParserOptions): (value: string) => number {
   return (value: string) => {
+    if (value.trim().length === 0) {
+      throw new InvalidArgumentError(`${label} must be a number.`);
+    }
+
     const parsed = Number(value);
     if (Number.isNaN(parsed)) {
       throw new InvalidArgumentError(`${label} must be a number.`);

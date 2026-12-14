@@ -86,9 +86,32 @@ describe("createNumericParser", () => {
       expect(parse("0")).toBe(0);
     });
 
-    it("treats empty string as 0 (Number('') === 0)", () => {
+    it.each([
+      [" 42 ", 42],
+      ["\t0.7 ", 0.7],
+      [" -3.5\t", -3.5],
+      ["\t0 ", 0],
+    ])("accepts trimmed numeric input %j", (value, expected) => {
       const parse = createNumericParser({ label: "Value" });
-      expect(parse("")).toBe(0);
+      expect(parse(value)).toBe(expected);
+    });
+  });
+
+  describe.each([
+    { mode: "default", options: {} },
+    { mode: "min: 0", options: { min: 0 } },
+    { mode: "integer: true", options: { integer: true } },
+    { mode: "min: 0 and integer: true", options: { min: 0, integer: true } },
+  ])("blank input with $mode", ({ options }) => {
+    it.each(["", "   ", "\t"])("rejects %j with the exact numeric error", (value) => {
+      const parse = createNumericParser({ label: "Value", ...options });
+      expect(() => parse(value)).toThrow(InvalidArgumentError);
+      expect(() => parse(value)).toThrow(/^Value must be a number\.$/);
+    });
+
+    it("still accepts numeric zero", () => {
+      const parse = createNumericParser({ label: "Value", ...options });
+      expect(parse("0")).toBe(0);
     });
   });
 
